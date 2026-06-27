@@ -1,0 +1,2 @@
+"use client";
+export default function ErrorPage({reset}:{error:Error&{digest?:string};reset:()=>void}){return <div className="content"><div className="card card-pad" style={{maxWidth:620,margin:"80px auto"}}><p className="eyebrow">We hit a snag</p><h1 className="page-title">This page could not be prepared.</h1><p className="page-subtitle">Your data was not changed. Try again; if the problem continues, check the application logs without sharing guest details.</p><button className="button button-primary" style={{marginTop:20}} onClick={reset}>Try again</button></div></div>}

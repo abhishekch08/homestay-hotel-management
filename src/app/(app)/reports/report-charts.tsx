@@ -1,0 +1,3 @@
+"use client";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+export function ReportCharts({data}:{data:Array<{name:string;value:number}>}){return <div style={{height:280,width:"100%"}}><ResponsiveContainer><BarChart data={data} margin={{left:0,right:8,top:12,bottom:30}}><CartesianGrid stroke="#e7e4dc" vertical={false}/><XAxis dataKey="name" angle={-20} textAnchor="end" height={50} tick={{fontSize:10}}/><YAxis tick={{fontSize:10}} tickFormatter={v=>`₹${Math.round(v/1000)}k`}/><Tooltip formatter={v=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(Number(v))}/><Bar dataKey="value" fill="#1f5a43" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer></div>}

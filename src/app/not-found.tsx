@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default function NotFound(){return <main style={{minHeight:"100vh",display:"grid",placeItems:"center",padding:24}}><div className="card card-pad" style={{maxWidth:520,textAlign:"center"}}><p className="eyebrow">404</p><h1 className="page-title">We couldn’t find that record.</h1><p className="page-subtitle">It may have been archived, or the link may be incomplete.</p><Link className="button button-primary" style={{marginTop:20}} href="/dashboard">Return to dashboard</Link></div></main>}

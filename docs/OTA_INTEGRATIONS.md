@@ -2,16 +2,18 @@
 
 The project never scrapes OTA sites.
 
-`ChannelAdapter` exposes `testConnection`, `importReservations`, and `sync`. Implementations:
+Current implementations:
 
 - Manual/offline: live and functional.
-- Generic iCal: parses VEVENT reservations; production URL fetching needs an allow list, timeout, size cap, and SSRF protections.
-- Airbnb, Booking.com, Agoda, MakeMyTrip: mock/sandbox only. The UI and sync log say so explicitly.
+- Airbnb and generic iCal: fetch encrypted private HTTPS feeds, validate public DNS targets to prevent SSRF, cap redirects/response size/time, parse VEVENT occupancy, deduplicate events, and update OTA room blocks.
+- Booking.com: not connected. Its Connectivity Portal states that individual properties must connect through an approved channel manager.
+- MakeMyTrip/Goibibo: not connected. InGo-MMT issues the Hotel Code/access token after an approved channel manager is selected in the extranet.
+- Agoda: not connected until approved provider credentials and room/rate mappings are supplied.
 
 To add an official adapter:
 
 1. Obtain partner approval and documented API credentials from the OTA.
-2. Add a server-only adapter implementing the common interface.
+2. Add a server-only provider adapter without exposing credentials to the browser.
 3. Encrypt credentials through a managed KMS; never store plaintext in `ChannelConnection`.
 4. Normalize external reservations into an `ExternalReservation` before creating internal occupancy.
 5. Deduplicate by `(channelId, externalId)` and a content fingerprint.

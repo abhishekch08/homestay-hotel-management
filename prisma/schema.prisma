@@ -108,6 +108,7 @@ model Property {
   ratePlans       RatePlan[]
   forecasts       ForecastSnapshot[]
   recommendations PriceRecommendation[]
+  catalogItems    ChargeCatalogItem[]
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 }
@@ -165,6 +166,7 @@ model Room {
   status            String              @default("READY")
   displayOrder      Int                 @default(0)
   reservationRooms  ReservationRoom[]
+  invoices          Invoice[]
   blocks            RoomBlock[]
   housekeepingTasks HousekeepingTask[]
   maintenance       MaintenanceTicket[]
@@ -213,7 +215,7 @@ model Channel {
   property             Property              @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   name                 String
   slug                 String
-  integrationMode      String                @default("MOCK")
+  integrationMode      String                @default("NOT_CONFIGURED")
   active               Boolean               @default(true)
   commissionBps        Int                   @default(0)
   connections          ChannelConnection[]
@@ -454,6 +456,8 @@ model Invoice {
   reservation       Reservation       @relation(fields: [reservationId], references: [id], onDelete: Restrict)
   guestId           String
   guest             Guest             @relation(fields: [guestId], references: [id], onDelete: Restrict)
+  roomId            String?
+  room              Room?             @relation(fields: [roomId], references: [id], onDelete: Restrict)
   invoiceNumber     String?           @unique
   status            String            @default("DRAFT")
   invoiceDate       DateTime          @default(now())
@@ -483,6 +487,7 @@ model Invoice {
   version           Int               @default(1)
 
   @@index([propertyId, invoiceDate, status])
+  @@index([reservationId, roomId, guestId])
 }
 
 model InvoiceLineItem {
@@ -490,6 +495,7 @@ model InvoiceLineItem {
   invoiceId      String
   invoice        Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   description    String
+  category       String    @default("OTHER")
   serviceDate    DateTime?
   quantityMilli  Int       @default(1000)
   unit           String    @default("item")
@@ -500,6 +506,23 @@ model InvoiceLineItem {
   discountMinor  Int       @default(0)
   totalMinor     Int
   sortOrder      Int       @default(0)
+}
+
+model ChargeCatalogItem {
+  id          String   @id @default(uuid())
+  propertyId  String
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name        String
+  category    String   @default("FOOD")
+  unit        String   @default("item")
+  priceMinor  Int
+  taxRateBps  Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([propertyId, name])
+  @@index([propertyId, active, category, name])
 }
 
 model CreditNote {

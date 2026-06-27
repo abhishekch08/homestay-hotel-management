@@ -8,7 +8,7 @@
     "pnpm": ">=10"
   },
   "scripts": {
-    "dev": "next dev --hostname 0.0.0.0",
+    "dev": "prisma generate && node node_modules/tsx/dist/cli.mjs scripts/apply-schema.ts && next dev --hostname 0.0.0.0",
     "build": "next build",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",

@@ -12,7 +12,7 @@ The database profile is suitable for one application instance. PostgreSQL is the
 - `src/lib/services/bookings.ts`: availability, atomic conflict checks, reservation creation, check-in/out.
 - `src/lib/services/invoices.ts`: draft calculation, finalization lock, invoice numbering, PDF output.
 - `src/lib/services/reporting.ts`: explicitly labelled stay-date/payment-date/expense-date reporting.
-- `src/lib/services/channels.ts`: common channel adapter contract and implementations.
+- `src/lib/services/channels.ts`: encrypted iCal feed validation, fetching, normalization and room blocking.
 - `src/lib/storage.ts`: encrypted private-file adapter and expiring authorization tokens.
 - `src/app/api`: validation, same-origin checks, permission checks, idempotency, and friendly errors.
 - `src/app/(app)`: authenticated operator UI.
@@ -53,21 +53,9 @@ Tax collected is not operating revenue. Capital expenditure remains separate fro
 | `/invoices`, `/payments`, `/expenses` | auditable finance workflows |
 | `/housekeeping`, `/maintenance`, `/tasks` | operations |
 | `/reports` | occupancy, ADR, RevPAR, profit and exports |
-| `/channels` | manual/iCal/mock adapters and logs |
+| `/channels` | manual/live iCal connections, official onboarding states and logs |
 | `/rooms`, `/settings`, `/audit-logs` | owner administration |
 
-## Permission matrix
+## Owner access
 
-| Capability | Owner | Manager | Staff |
-|---|:---:|:---:|:---:|
-| View/create bookings | Yes | Yes | Yes |
-| Edit/check in/out | Yes | Yes | Limited by permission |
-| Conflict override | Yes | No | No |
-| Guest/documents | Yes | Yes | Yes |
-| Payments | Yes | Yes | Yes |
-| Invoices/expenses | Yes | Yes | No |
-| Profit reports | Yes | Yes | No |
-| Rooms/settings/users/audit | Yes | No | No |
-| Channels | Yes | Yes | No |
-
-Route layouts and mutation handlers both enforce permissions. Hiding a control is never the only security boundary.
+The product is an owner-only workspace. Route layouts and mutation handlers both enforce the owner permission set; hiding a control is never the only security boundary. Each owner should receive a separate account after their email address is provided—password sharing is intentionally discouraged.

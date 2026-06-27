@@ -2,7 +2,7 @@
 
 Deliberately incomplete or provider-dependent areas:
 
-- OTA adapters are mock or iCal-only until official partner access is configured.
+- Airbnb/generic iCal provides live availability only. Booking.com, MakeMyTrip/Goibibo and Agoda remain not connected until official partner/channel-manager access is configured.
 - Malware scanning, email, SMS, WhatsApp and payment-gateway providers are adapter points, not live integrations.
 - Local encrypted storage is for one instance; S3-compatible storage is required for horizontal scaling.
 - SQLite is a single-instance profile. PostgreSQL is required before multi-instance/high-concurrency operation.

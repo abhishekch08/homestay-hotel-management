@@ -7,9 +7,8 @@ import { runChannelSync } from "@/lib/services/channels";
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     await assertSameOrigin(request);
-    await requirePermission(PERMISSIONS.channelManage);
-    const body = await request.json().catch(() => ({}));
-    const result = await runChannelSync((await context.params).id, body.payload);
+    const session = await requirePermission(PERMISSIONS.channelManage);
+    const result = await runChannelSync((await context.params).id, session.userId);
     return NextResponse.json({ ok: true, result });
   } catch (error) {
     return apiError(error);

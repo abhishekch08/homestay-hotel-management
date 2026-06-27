@@ -7,6 +7,7 @@ services:
       DATABASE_URL: "file:./dev.db"
       APP_URL: "http://localhost:3000"
       SESSION_SECRET: "change-this-before-any-network-access-please"
+      CONNECTOR_ENCRYPTION_KEY: "change-this-to-a-different-32-byte-secret"
       PRIVATE_STORAGE_PATH: "/app/storage/private"
       MAX_UPLOAD_BYTES: "10485760"
     volumes:

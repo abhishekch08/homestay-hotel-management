@@ -54,3 +54,43 @@ export const expenseSchema = z.object({
   notes: z.string().max(500).optional(),
   idempotencyKey: z.string().uuid(),
 });
+
+export const invoiceLineSchema = z.object({
+  category: z.enum(["ACCOMMODATION", "FOOD", "SCOOTY_RENT", "OTHER"]),
+  description: z.string().min(2).max(240),
+  quantityMilli: z.coerce.number().int().min(1).max(1_000_000),
+  unit: z.string().min(1).max(30),
+  unitPriceMinor: z.coerce.number().int().min(0).max(100_000_000),
+  taxRateBps: z.coerce.number().int().min(0).max(10_000),
+});
+
+export const invoiceCreateSchema = z.object({
+  reservationId: z.string().uuid(),
+  roomId: z.string().uuid(),
+  guestId: z.string().uuid(),
+  addOns: z.array(z.object({
+    description: z.string().min(2).max(240),
+    amountMinor: z.coerce.number().int().min(0).max(100_000_000),
+    taxable: z.boolean().default(false),
+  })).max(50).default([]),
+});
+
+export const invoiceUpdateSchema = z.object({
+  discountType: z.enum(["FIXED", "PERCENT"]),
+  discountValue: z.coerce.number().int().min(0).max(100_000_000),
+  notes: z.string().max(1_000).optional().or(z.literal("")),
+  lines: z.array(invoiceLineSchema).min(1).max(100),
+}).superRefine((value, ctx) => {
+  if (value.discountType === "PERCENT" && value.discountValue > 10_000) {
+    ctx.addIssue({ code: "custom", path: ["discountValue"], message: "Discount cannot exceed 100%." });
+  }
+});
+
+export const catalogItemSchema = z.object({
+  name: z.string().min(2).max(120),
+  category: z.enum(["FOOD", "SCOOTY_RENT", "OTHER"]),
+  unit: z.string().min(1).max(30).default("item"),
+  priceMinor: z.coerce.number().int().min(0).max(100_000_000),
+  taxRateBps: z.coerce.number().int().min(0).max(10_000),
+  active: z.boolean().default(true),
+});

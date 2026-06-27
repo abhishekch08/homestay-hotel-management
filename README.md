@@ -6,20 +6,21 @@ This is a real database-backed application, not a static dashboard. The seeded p
 
 ## What works
 
-- Secure password login, opaque expiring sessions, login throttling, login history, and role-based server authorization
-- Owner, manager, and staff permission profiles
+- Secure password login, opaque expiring sessions, login throttling, login history, and owner-only server authorization
+- Authorized-owner workspace for Anjali Gupta, Shruti Gupta, Ishita Gupta, and Akhilesh Gupta
 - Manual bookings with live room availability and idempotent submission
 - Transactional overlap checks using exclusive checkout boundaries
 - Daily, weekly, monthly, and mobile agenda calendar views
 - Indian and international guest profiles and returning-stay context
 - AES-256-GCM encrypted private document uploads with MIME/size checks, expiring links, and access audits
 - Check-in and checkout workflows; checkout creates a cleaning task and changes room state
+- Editable draft invoices with room charges, monthly food/extras catalogue, scooty rent, GST and discounts
 - Integer-paise invoice, payment, refund, and expense ledgers
 - Locked finalized invoice snapshots and A4 PDF generation
 - Partial and split payments, outstanding balances, OTA commission attribution
 - Stay-date reporting for occupancy, ADR, RevPAR, revenue, costs, tax, and profit; CSV and print export
 - Housekeeping board, maintenance tickets, tasks, alerts, forecasts, and explainable pricing recommendations
-- Manual, generic iCal, and mock OTA adapters with sync status and honest integration labels
+- Manual bookings and encrypted live iCal calendar feeds with SSRF protections, size limits and sync logs
 - Realistic demo data, migrations, Docker configuration, tests, and deployment/security/backup notes
 
 ## Run it locally
@@ -36,13 +37,11 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-Demo accounts (all use `Anjali@2026`):
+Owner login:
 
-| Role | Email |
-|---|---|
-| Owner | `admin@anjalishomestay.in` |
-| Manager | `manager@anjalishomestay.in` |
-| Staff | `staff@anjalishomestay.in` |
+| Access | Email | Password |
+|---|---|---|
+| Owner | `admin@anjalishomestay.in` | `Anjali@2026` |
 
 The seed is idempotent. To completely reset local demo data, stop the server, delete `prisma/dev.db`, then run `pnpm setup` again.
 
@@ -84,8 +83,8 @@ Suggested manual acceptance flow:
 
 ## Important operational notes
 
-- Airbnb, Booking.com, Agoda, and MakeMyTrip are **mock adapters**, not live integrations. No OTA is scraped.
-- iCal text parsing is implemented. Production feed fetching must use an allow-listed server-side URL policy to prevent SSRF.
+- Airbnb and generic iCal feeds are real calendar connections. Private feed URLs are encrypted at rest and fetched only after public-network/HTTPS validation. No OTA is scraped.
+- Calendar feeds carry availability, not reliable guest pricing. Booking.com does not accept direct Connectivity API access from individual properties; MakeMyTrip/Goibibo likewise requires an approved channel manager. Their API states remain **not connected** until provider-issued access is available.
 - Uploaded files are encrypted locally, but malware scanning is an explicit pending adapter. Configure it before production document uploads.
 - Tax and compliance workflows are configurable starting points, not legal advice. Verify Indian, state, local, GST, immigration, police-reporting, and hospitality requirements with qualified professionals.
 - SQLite is deliberate for a simple, single-property, single-instance deployment. Before horizontal scaling or high write concurrency, migrate the Prisma schema to PostgreSQL and add a database exclusion constraint for room/date overlap.

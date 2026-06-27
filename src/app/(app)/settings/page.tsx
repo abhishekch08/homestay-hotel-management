@@ -1,6 +1,32 @@
 import Link from "next/link";
-import { BedDouble, ShieldCheck, Users } from "lucide-react";
+import { BedDouble, ExternalLink, MapPin, ShieldCheck, UserRound } from "lucide-react";
 import { db } from "@/lib/db";
-export const metadata={title:"Settings"};
-export default async function SettingsPage(){const property=await db.property.findFirstOrThrow({include:{taxRules:true,settings:true,rooms:true}});const roles=await db.role.findMany({include:{permissions:true,_count:{select:{users:true}}}});return <div className="content"><div className="page-head"><div><p className="eyebrow">Administration</p><h1 className="page-title">Property settings</h1><p className="page-subtitle">Operational rules are configuration, and sensitive changes are audit logged.</p></div></div><div className="grid grid-2" style={{alignItems:"start"}}><div className="card card-pad"><h2 className="serif" style={{marginTop:0}}>{property.name}</h2><div className="form-grid"><Item label="Address" value={property.address}/><Item label="Phone" value={property.phone}/><Item label="Email" value={property.email}/><Item label="Timezone" value={property.timezone}/><Item label="Check-in" value={property.checkInTime}/><Item label="Check-out" value={property.checkOutTime}/><Item label="Invoice prefix" value={property.invoicePrefix}/><Item label="Currency" value={property.currency}/></div><Link href="/rooms" className="button button-secondary" style={{marginTop:18}}><BedDouble/>Configure rooms</Link></div><div className="card"><div className="card-head"><div><h2>Roles & permissions</h2><p>Enforced again on every server mutation</p></div></div><ul className="list">{roles.map(role=><li className="list-item" key={role.id}><span className="list-icon"><Users/></span><span className="list-copy"><strong>{role.name}</strong><span>{role.permissions.length} permissions · {role._count.users} users</span></span></li>)}</ul></div></div><div className="notice" style={{marginTop:16}}><ShieldCheck size={15} style={{display:"inline",verticalAlign:"middle",marginRight:8}}/>Before production: replace the session secret, enable HTTPS, configure backups and malware scanning, verify tax/compliance settings, and move private files to your encrypted S3-compatible bucket if deploying multiple instances.</div></div>}
-function Item({label,value}:{label:string;value:string}){return <div><span className="metric-label">{label}</span><p className="primary-cell">{value}</p></div>}
+
+export const metadata = { title: "Settings" };
+const fallbackOwners = ["Anjali Gupta", "Shruti Gupta", "Ishita Gupta", "Akhilesh Gupta"];
+
+export default async function SettingsPage() {
+  const property = await db.property.findFirstOrThrow({ include: { settings: true } });
+  const ownersValue = property.settings.find((setting) => setting.key === "authorizedOwners")?.value;
+  const owners = Array.isArray(ownersValue) ? ownersValue.filter((value): value is string => typeof value === "string") : fallbackOwners;
+  const mapsValue = property.settings.find((setting) => setting.key === "googleMapsUrl")?.value;
+  const mapsUrl = typeof mapsValue === "string" ? mapsValue : "https://maps.app.goo.gl/cL5jtG6WR5tf9pGGA";
+
+  return <div className="content">
+    <div className="page-head"><div><p className="eyebrow">Owner administration</p><h1 className="page-title">Property settings</h1><p className="page-subtitle">One private workspace for the Gupta family owners.</p></div></div>
+    <div className="grid grid-2" style={{ alignItems: "start" }}>
+      <div className="card card-pad">
+        <h2 className="serif" style={{ marginTop: 0 }}>{property.name}</h2>
+        <div className="form-grid"><Item label="Address" value={property.address} /><Item label="Phone" value={property.phone} /><Item label="Email" value={property.email} /><Item label="Timezone" value={property.timezone} /><Item label="Check-in" value={property.checkInTime} /><Item label="Check-out" value={property.checkOutTime} /><Item label="Invoice prefix" value={property.invoicePrefix} /><Item label="Currency" value={property.currency} /></div>
+        <div className="actions" style={{ marginTop: 20 }}><Link href="/rooms" className="button button-secondary"><BedDouble />Configure rooms</Link><a href={mapsUrl} target="_blank" rel="noreferrer" className="button button-secondary"><MapPin />Open in Maps<ExternalLink /></a></div>
+      </div>
+      <div className="card">
+        <div className="card-head"><div><h2>Authorized owners</h2><p>Owner-only access; no manager or staff roles are shown</p></div></div>
+        <ul className="list">{owners.map((owner) => <li className="list-item" key={owner}><span className="list-icon"><UserRound /></span><span className="list-copy"><strong>{owner}</strong><span>Owner</span></span></li>)}</ul>
+      </div>
+    </div>
+    <div className="notice" style={{ marginTop: 20 }}><ShieldCheck size={16} style={{ display: "inline", verticalAlign: "middle", marginRight: 8 }} />Add separate sign-in email addresses for Shruti, Ishita and Akhilesh before enabling their accounts. Never share one password between owners.</div>
+  </div>;
+}
+
+function Item({ label, value }: { label: string; value: string }) { return <div><span className="metric-label">{label}</span><p className="primary-cell">{value}</p></div>; }

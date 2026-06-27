@@ -7,12 +7,77 @@ import { PrismaNodeSqliteAdapter } from "../src/lib/node-sqlite-adapter";
 const configuredUrl = process.env.DATABASE_URL ?? "file:./dev.db";
 const adapter = new PrismaNodeSqliteAdapter(configuredUrl === "file:./dev.db" ? "file:./prisma/dev.db" : configuredUrl);
 const db = new PrismaClient({ adapter });
+const authorizedOwners = ["Anjali Gupta", "Shruti Gupta", "Ishita Gupta", "Akhilesh Gupta"];
+const mapsUrl = "https://maps.app.goo.gl/cL5jtG6WR5tf9pGGA";
+
+async function refreshExistingProperty() {
+  const property = await db.property.findFirstOrThrow();
+  await db.property.update({
+    where: { id: property.id },
+    data: {
+      address: "Plot 292, Sagar Road, Amer, Jaipur, Rajasthan 302028",
+      phone: "+91 73404 85403",
+      gstNumber: null,
+    },
+  });
+  await db.propertySetting.upsert({
+    where: { propertyId_key: { propertyId: property.id, key: "authorizedOwners" } },
+    update: { value: authorizedOwners },
+    create: { propertyId: property.id, key: "authorizedOwners", value: authorizedOwners },
+  });
+  await db.propertySetting.upsert({
+    where: { propertyId_key: { propertyId: property.id, key: "googleMapsUrl" } },
+    update: { value: mapsUrl },
+    create: { propertyId: property.id, key: "googleMapsUrl", value: mapsUrl },
+  });
+
+  await db.user.updateMany({ where: { email: "admin@anjalishomestay.in" }, data: { name: "Anjali Gupta", active: true } });
+  await db.user.updateMany({ where: { email: { in: ["manager@anjalishomestay.in", "staff@anjalishomestay.in"] } }, data: { active: false } });
+
+  if (await db.room.findFirst({ where: { propertyId: property.id, number: "102" } })) {
+    const legacyRoomNumbers = [["102", "__001__"], ["202", "__301__"], ["301", "__302__"], ["302", "__303__"]] as const;
+    for (const [from, to] of legacyRoomNumbers) await db.room.updateMany({ where: { propertyId: property.id, number: from }, data: { number: to } });
+    const finalRoomNumbers = [["__001__", "001"], ["__301__", "301"], ["__302__", "302"], ["__303__", "303"]] as const;
+    for (const [from, to] of finalRoomNumbers) await db.room.updateMany({ where: { propertyId: property.id, number: from }, data: { number: to } });
+  }
+  const roomConfiguration = [
+    ["001", "Ground floor", true, 1], ["101", "First floor", true, 2], ["201", "Second floor", true, 3],
+    ["301", "Third floor A", false, 4], ["302", "Third floor B", false, 5], ["303", "Third floor C", false, 6],
+  ] as const;
+  for (const [number, name, active, displayOrder] of roomConfiguration) {
+    await db.room.updateMany({ where: { propertyId: property.id, number }, data: { name, active, displayOrder, ...(active ? {} : { status: "TEMPORARILY_INACTIVE" }) } });
+  }
+  const tasks = await db.internalTask.findMany({ where: { roomId: { not: null } } });
+  for (const task of tasks) {
+    const room = task.roomId ? await db.room.findUnique({ where: { id: task.roomId } }) : null;
+    if (room && /Room \d+/.test(task.title)) await db.internalTask.update({ where: { id: task.id }, data: { title: task.title.replace(/Room \d+/, `Room ${room.number}`) } });
+  }
+  const arrivalNotices = await db.notification.findMany({ where: { entityType: "Reservation", entityId: { not: null }, message: { contains: "Room " } } });
+  for (const notice of arrivalNotices) {
+    const reservation = notice.entityId ? await db.reservation.findUnique({ where: { id: notice.entityId }, include: { rooms: { include: { room: true } } } }) : null;
+    const number = reservation?.rooms[0]?.room.number;
+    if (number) await db.notification.update({ where: { id: notice.id }, data: { message: notice.message.replace(/Room \d+/, `Room ${number}`) } });
+  }
+  await db.invoiceLineItem.updateMany({ where: { unit: "night" }, data: { category: "ACCOMMODATION" } });
+
+  const channelModes = { manual: "LIVE", ical: "ICAL_ONLY", airbnb: "ICAL_ONLY", "booking-com": "NOT_CONFIGURED", agoda: "NOT_CONFIGURED", makemytrip: "NOT_CONFIGURED" } as const;
+  for (const [slug, integrationMode] of Object.entries(channelModes)) {
+    const channel = await db.channel.findFirst({ where: { propertyId: property.id, slug } });
+    if (!channel) continue;
+    await db.channel.update({ where: { id: channel.id }, data: { integrationMode } });
+    await db.channelConnection.updateMany({ where: { channelId: channel.id, configEncrypted: null }, data: { status: integrationMode === "LIVE" ? "CONNECTED" : "NOT_CONFIGURED", lastError: null } });
+  }
+  await db.syncLog.deleteMany({ where: { message: { contains: "Mock" } } });
+  await db.notification.deleteMany({ where: { message: { contains: "Mock" } } });
+  await db.vendor.updateMany({ where: { name: "Rishikesh Hospitality Supplies" }, data: { name: "Jaipur Hospitality Supplies" } });
+  await db.taxRule.updateMany({ where: { propertyId: property.id, name: { contains: "Demo accommodation" } }, data: { name: "Accommodation GST" } });
+}
 
 async function main() {
   const existing = await db.property.findFirst();
   if (existing) {
-    await db.user.updateMany({ where: { email: "admin@anjalishomestay.in" }, data: { name: "Anjali Gupta" } });
-    console.log("Demo data already exists. Refreshed the owner profile.");
+    await refreshExistingProperty();
+    console.log("Existing data refreshed with the owner, property, room and connector configuration.");
     return;
   }
 
@@ -47,22 +112,15 @@ async function main() {
   const owner = await db.user.create({
     data: { email: "admin@anjalishomestay.in", name: "Anjali Gupta", passwordHash, roleId: roles.get("OWNER")! },
   });
-  await db.user.create({
-    data: { email: "manager@anjalishomestay.in", name: "Riya Verma", passwordHash, roleId: roles.get("MANAGER")! },
-  });
-  await db.user.create({
-    data: { email: "staff@anjalishomestay.in", name: "Aman Singh", passwordHash, roleId: roles.get("STAFF")! },
-  });
-
   const property = await db.property.create({
     data: {
       name: "Anjali’s Homestay",
-      address: "Tapovan, Rishikesh, Uttarakhand 249192",
-      phone: "+91 98765 43210",
+      address: "Plot 292, Sagar Road, Amer, Jaipur, Rajasthan 302028",
+      phone: "+91 73404 85403",
       email: "stay@anjalishomestay.in",
       invoicePrefix: "AHS",
       invoiceFooter: "Thank you for choosing Anjali’s Homestay. We hope to welcome you again.",
-      gstNumber: "DEMO-GST-NOT-FOR-FILING",
+      gstNumber: null,
       nextInvoiceNo: 3,
       settings: {
         create: [
@@ -70,6 +128,8 @@ async function main() {
           { key: "reporting", value: { excludeMaintenanceBlocks: true, accountingBasis: "stay-date" } },
           { key: "documentRetentionDays", value: 365 },
           { key: "paymentMethods", value: ["CASH", "UPI", "BANK_TRANSFER", "OTA_COLLECTED"] },
+          { key: "authorizedOwners", value: authorizedOwners },
+          { key: "googleMapsUrl", value: mapsUrl },
         ],
       },
     },
@@ -78,8 +138,8 @@ async function main() {
   const deluxe = await db.roomType.create({
     data: {
       propertyId: property.id,
-      name: "Himalayan Deluxe",
-      description: "Bright king room with mountain-facing balcony",
+      name: "Heritage Double",
+      description: "Comfortable double room near Amer Fort",
       maxAdults: 2,
       maxChildren: 1,
       baseRateMinor: 320_000,
@@ -91,8 +151,8 @@ async function main() {
   const family = await db.roomType.create({
     data: {
       propertyId: property.id,
-      name: "Ganga Family Suite",
-      description: "Spacious suite for families and longer stays",
+      name: "Family Room",
+      description: "Spacious room for families and longer stays",
       maxAdults: 4,
       maxChildren: 2,
       baseRateMinor: 480_000,
@@ -103,12 +163,12 @@ async function main() {
   });
 
   const roomSpecs = [
-    ["101", "Mango", deluxe.id, true, "OCCUPIED"],
-    ["102", "Peepal", deluxe.id, true, "READY"],
-    ["201", "Ganga", family.id, true, "CLEANING_REQUIRED"],
-    ["202", "Neelkanth", family.id, false, "TEMPORARILY_INACTIVE"],
-    ["301", "Triveni", deluxe.id, false, "TEMPORARILY_INACTIVE"],
-    ["302", "Aarti", deluxe.id, false, "TEMPORARILY_INACTIVE"],
+    ["001", "Ground floor", deluxe.id, true, "OCCUPIED"],
+    ["101", "First floor", deluxe.id, true, "READY"],
+    ["201", "Second floor", family.id, true, "CLEANING_REQUIRED"],
+    ["301", "Third floor A", family.id, false, "TEMPORARILY_INACTIVE"],
+    ["302", "Third floor B", deluxe.id, false, "TEMPORARILY_INACTIVE"],
+    ["303", "Third floor C", deluxe.id, false, "TEMPORARILY_INACTIVE"],
   ] as const;
   const rooms: Array<{ id: string }> = [];
   for (const [number, name, roomTypeId, active, status] of roomSpecs) {
@@ -126,16 +186,16 @@ async function main() {
     ],
   });
   await db.taxRule.create({
-    data: { propertyId: property.id, name: "Demo accommodation GST", taxType: "CGST_SGST", rateBps: 1_200, validFrom: new Date("2025-01-01") },
+    data: { propertyId: property.id, name: "Accommodation GST", taxType: "CGST_SGST", rateBps: 1_200, validFrom: new Date("2025-01-01") },
   });
 
   const channelData = [
     ["Manual / Offline", "manual", "LIVE", 0],
     ["iCal Feed", "ical", "ICAL_ONLY", 0],
-    ["Airbnb", "airbnb", "MOCK", 1_500],
-    ["Booking.com", "booking-com", "MOCK", 1_800],
-    ["Agoda", "agoda", "MOCK", 1_700],
-    ["MakeMyTrip", "makemytrip", "MOCK", 1_600],
+    ["Airbnb", "airbnb", "ICAL_ONLY", 1_500],
+    ["Booking.com", "booking-com", "NOT_CONFIGURED", 1_800],
+    ["Agoda", "agoda", "NOT_CONFIGURED", 1_700],
+    ["MakeMyTrip", "makemytrip", "NOT_CONFIGURED", 1_600],
   ] as const;
   const channels = new Map<string, { id: string }>();
   for (const [name, slug, integrationMode, commissionBps] of channelData) {
@@ -147,7 +207,7 @@ async function main() {
         integrationMode,
         commissionBps,
         connections: {
-          create: { status: integrationMode === "LIVE" ? "CONNECTED" : integrationMode === "ICAL_ONLY" ? "READY" : "SANDBOX" },
+          create: { status: integrationMode === "LIVE" ? "CONNECTED" : "NOT_CONFIGURED" },
         },
       },
     });
@@ -231,6 +291,7 @@ async function main() {
       propertyId: property.id,
       reservationId: checkedOut.id,
       guestId: guests[2].id,
+      roomId: rooms[2].id,
       invoiceNumber: "AHS-2026-00001",
       status: "PAID",
       subtotalMinor: 1_440_000,
@@ -242,7 +303,7 @@ async function main() {
       taxSnapshot: { name: "Demo accommodation GST", rateBps: 1200, split: "CGST_SGST" },
       finalizedSnapshot: { locked: true, invoiceNumber: "AHS-2026-00001" },
       finalizedAt: addDays(today, -1),
-      lines: { create: { description: "Ganga Family Suite — 3 nights", quantityMilli: 3000, unit: "night", unitPriceMinor: 480_000, taxRateBps: 1200, taxMinor: 172_800, totalMinor: 1_612_800 } },
+      lines: { create: { category: "ACCOMMODATION", description: "Family Room — 3 nights", quantityMilli: 3000, unit: "night", unitPriceMinor: 480_000, taxRateBps: 1200, taxMinor: 172_800, totalMinor: 1_612_800 } },
     },
   });
   await db.payment.updateMany({ where: { reservationId: checkedOut.id }, data: { invoiceId: paidInvoice.id } });
@@ -251,6 +312,7 @@ async function main() {
       propertyId: property.id,
       reservationId: inHouse.id,
       guestId: guests[0].id,
+      roomId: rooms[0].id,
       status: "DRAFT",
       subtotalMinor: 1_050_000,
       taxableMinor: 1_050_000,
@@ -259,7 +321,7 @@ async function main() {
       grandTotalMinor: 1_176_000,
       amountPaidMinor: 500_000,
       taxSnapshot: { name: "Demo accommodation GST", rateBps: 1200, split: "CGST_SGST" },
-      lines: { create: { description: "Mango room — 3 nights", quantityMilli: 3000, unit: "night", unitPriceMinor: 350_000, taxRateBps: 1200, taxMinor: 126_000, totalMinor: 1_176_000 } },
+      lines: { create: { category: "ACCOMMODATION", description: "Room 001 — Airbnb source — 3 nights", quantityMilli: 3000, unit: "night", unitPriceMinor: 350_000, taxRateBps: 1200, taxMinor: 126_000, totalMinor: 1_176_000 } },
     },
   });
 
@@ -267,7 +329,7 @@ async function main() {
   for (const [name, type] of [["Housekeeping supplies", "OPERATING"], ["Food and kitchen", "OPERATING"], ["Repairs and maintenance", "OPERATING"], ["Capital expenditure", "CAPITAL"]] as const) {
     categories.set(name, await db.expenseCategory.create({ data: { name, type } }));
   }
-  const vendor = await db.vendor.create({ data: { name: "Rishikesh Hospitality Supplies", phone: "+91 90123 45678" } });
+  const vendor = await db.vendor.create({ data: { name: "Jaipur Hospitality Supplies", phone: "+91 90123 45678" } });
   await db.expense.createMany({
     data: [
       { propertyId: property.id, vendorId: vendor.id, categoryId: categories.get("Housekeeping supplies")!.id, date: today, description: "Linen and toiletries", amountBeforeTaxMinor: 18_000, taxMinor: 3_240, totalMinor: 21_240, paymentMethod: "UPI", createdBy: owner.id, approvedBy: owner.id, idempotencyKey: "seed-expense-0001" },
@@ -275,19 +337,17 @@ async function main() {
     ],
   });
 
-  await db.housekeepingTask.create({ data: { roomId: rooms[2].id, status: "CLEANING_REQUIRED", priority: "HIGH", assignedTo: "Aman Singh", notes: "Departure clean; inspect balcony latch" } });
+  await db.housekeepingTask.create({ data: { roomId: rooms[2].id, status: "CLEANING_REQUIRED", priority: "HIGH", assignedTo: "Shruti Gupta", notes: "Departure clean; inspect balcony latch" } });
   await db.maintenanceTicket.create({ data: { roomId: rooms[3].id, issue: "Water heater service before room activation", priority: "NORMAL", status: "OPEN", reportedBy: owner.id, estimatedMinor: 250_000 } });
   await db.roomBlock.create({ data: { roomId: rooms[3].id, type: "MAINTENANCE", startsAt: today, endsAt: addDays(today, 30), reason: "Planned refurbishment", createdBy: owner.id } });
   await db.internalTask.createMany({ data: [
-    { title: "Prepare Room 102 before 1:00 PM", dueAt: today, priority: "URGENT", assignee: "Aman Singh", status: "OPEN", reservationId: arrival.id, roomId: rooms[1].id },
-    { title: "Collect remaining payment from Room 101", dueAt: addDays(today, 1), priority: "HIGH", assignee: "Riya Verma", status: "OPEN", reservationId: inHouse.id, roomId: rooms[0].id },
+    { title: "Prepare Room 101 before 1:00 PM", dueAt: today, priority: "URGENT", assignee: "Shruti Gupta", status: "OPEN", reservationId: arrival.id, roomId: rooms[1].id },
+    { title: "Collect remaining payment from Room 001", dueAt: addDays(today, 1), priority: "HIGH", assignee: "Ishita Gupta", status: "OPEN", reservationId: inHouse.id, roomId: rooms[0].id },
   ] });
   await db.notification.createMany({ data: [
-    { type: "ARRIVAL", title: "Arrival today", message: "Sophie Laurent arrives for Room 102", severity: "INFO", entityType: "Reservation", entityId: arrival.id },
+    { type: "ARRIVAL", title: "Arrival today", message: "Sophie Laurent arrives for Room 101", severity: "INFO", entityType: "Reservation", entityId: arrival.id },
     { type: "PAYMENT", title: "Outstanding balance", message: "AH-2026-00002 has ₹6,760 due", severity: "WARNING", entityType: "Reservation", entityId: inHouse.id },
-    { type: "SYNC", title: "Agoda sync failed", message: "Mock connector simulated a credential error", severity: "ERROR", entityType: "Channel", entityId: channels.get("agoda")!.id },
   ] });
-  await db.syncLog.create({ data: { channelId: channels.get("agoda")!.id, status: "FAILED", failed: 1, message: "Mock connector: no official credentials configured" } });
   await db.priceRecommendation.create({ data: { propertyId: property.id, roomTypeId: deluxe.id, stayDate: addDays(today, 2), currentRateMinor: 320_000, recommendedMinor: 368_000, confidenceBps: 6500, reasoning: { factors: ["Weekend demand", "Two of three rooms occupied"] } } });
   await db.forecastSnapshot.createMany({ data: [
     { propertyId: property.id, horizonDays: 7, occupancyBps: 6190, revenueMinor: 3_860_000, lowerRevenueMinor: 3_100_000, upperRevenueMinor: 4_620_000, confidenceBps: 6200, methodology: "Booked rooms plus conservative pickup" },

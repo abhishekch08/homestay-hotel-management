@@ -6,7 +6,7 @@ Implemented controls:
 - random opaque session tokens; only SHA-256 token hashes are stored
 - HTTP-only, SameSite session cookies, secure in production, 12-hour expiry
 - login throttling and success/failure activity history
-- server-side role permission checks on state-changing APIs and protected route groups
+- server-side owner permission checks on state-changing APIs and protected route groups
 - same-origin validation for mutations; SameSite cookies provide an additional CSRF boundary
 - strict Zod request validation and Prisma parameterization
 - CSP, frame denial, MIME sniffing denial, referrer and permissions policies

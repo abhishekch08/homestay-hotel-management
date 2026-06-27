@@ -24,19 +24,6 @@ export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 
 export const ROLE_PERMISSION_KEYS: Record<string, PermissionKey[]> = {
   OWNER: Object.values(PERMISSIONS),
-  MANAGER: Object.values(PERMISSIONS).filter(
-    (key) => !([PERMISSIONS.usersManage, PERMISSIONS.bookingOverride, PERMISSIONS.settingsManage] as PermissionKey[]).includes(key),
-  ),
-  STAFF: [
-    PERMISSIONS.dashboardView,
-    PERMISSIONS.bookingView,
-    PERMISSIONS.bookingCreate,
-    PERMISSIONS.guestManage,
-    PERMISSIONS.documentManage,
-    PERMISSIONS.documentView,
-    PERMISSIONS.paymentManage,
-    PERMISSIONS.housekeepingManage,
-  ],
 };
 
 export function hasPermission(role: string, permission: PermissionKey) {

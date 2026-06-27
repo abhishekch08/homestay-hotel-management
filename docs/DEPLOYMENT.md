@@ -11,6 +11,7 @@ Minimum environment variables:
 ```text
 DATABASE_URL=file:./dev.db
 SESSION_SECRET=<32+ random bytes>
+CONNECTOR_ENCRYPTION_KEY=<different 32+ random bytes>
 APP_URL=https://operations.example.com
 PRIVATE_STORAGE_PATH=/app/storage/private
 MAX_UPLOAD_BYTES=10485760
